@@ -22,3 +22,9 @@
 - Installed `bcryptjs` as a backend dependency.
 - Added async `hashPassword` and `comparePassword` helpers in `backend/src/utils/password.js`.
 - Passwords are hashed with 12 salt rounds; comparison uses bcryptjs without reversing or decrypting the hash.
+
+## Public user registration
+
+- Added `POST /api/auth/register`, with input and email validation, duplicate-email handling, and a safe response containing only public user details.
+- Registration reuses `hashPassword`, always assigns `Sales Representative`, and relies on the schema default for `isActive`.
+- Added focused Node.js integration tests that use the isolated `marketpulse_test` database and remove test records after the run.
