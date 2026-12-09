@@ -1,0 +1,17 @@
+{
+  "name": "marketpulse-backend",
+  "version": "1.0.0",
+  "private": true,
+  "description": "MarketPulse API server",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node src/server.js"
+  },
+  "dependencies": {
+    "bcryptjs": "^3.0.3",
+    "dotenv": "^16.4.7",
+    "express": "^5.1.0",
+    "mongoose": "^9.13.3"
+  }
+}
