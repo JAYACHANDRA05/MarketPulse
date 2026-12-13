@@ -19,7 +19,7 @@ const jwt = require('jsonwebtoken');
 const connectDB = require('../src/config/db');
 const app = require('../src/app');
 const User = require('../src/models/User');
-const { hashPassword } = require('../src/utils/password');
+const { comparePassword, hashPassword } = require('../src/utils/password');
 
 const testToken = randomBytes(8).toString('hex');
 const testEmails = [`marketpulse-users-target-${testToken}@example.test`];
@@ -60,6 +60,18 @@ async function getUser(id, authorization) {
     headers.Authorization = authorization;
   }
   return fetch(`${baseUrl}/api/users/${id}`, { headers });
+}
+
+async function postUser(body, authorization) {
+  const headers = { 'Content-Type': 'application/json' };
+  if (authorization !== undefined) {
+    headers.Authorization = authorization;
+  }
+  return fetch(`${baseUrl}/api/users`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(body),
+  });
 }
 
 before(async () => {
@@ -190,4 +202,91 @@ test('an empty user collection returns HTTP 200 with an empty list', async () =>
   } finally {
     User.find = originalFind;
   }
+});
+
+test('an Admin can create a user with a hashed password and safe response fields', async () => {
+  const email = `marketpulse-users-created-${testToken}@example.test`;
+  testEmails.push(email);
+  const password = randomBytes(24).toString('base64url');
+  const response = await postUser({
+    name: '  Created By Admin  ',
+    email: `  ${email.toUpperCase()}  `,
+    password,
+    role: 'Marketing Manager',
+  }, `Bearer ${makeToken(adminUser)}`);
+  const body = await response.json();
+
+  assert.equal(response.status, 201);
+  assert.deepEqual(Object.keys(body.user).sort(), [
+    'createdAt', 'email', 'id', 'isActive', 'name', 'role', 'updatedAt',
+  ]);
+  assert.equal(body.user.name, 'Created By Admin');
+  assert.equal(body.user.email, email);
+  assert.equal(body.user.role, 'Marketing Manager');
+  assert.equal(body.user.isActive, true);
+  assert.equal(Object.hasOwn(body.user, 'password'), false);
+  assert.equal(Object.hasOwn(body.user, 'passwordHash'), false);
+  assert.equal(JSON.stringify(body).includes(password), false);
+
+  const savedUser = await User.findById(body.user.id).select('+password');
+  assert.ok(savedUser);
+  assert.notEqual(savedUser.password, password);
+  assert.equal(await comparePassword(password, savedUser.password), true);
+});
+
+test('Admin creation returns HTTP 409 when the email already exists', async () => {
+  const response = await postUser({
+    name: 'Duplicate User',
+    email: targetUser.email.toUpperCase(),
+    password: randomBytes(24).toString('base64url'),
+    role: 'Sales Representative',
+  }, `Bearer ${makeToken(adminUser)}`);
+
+  assert.equal(response.status, 409);
+  assert.deepEqual(await response.json(), {
+    message: 'An account with this email already exists.',
+  });
+});
+
+test('Admin creation rejects missing or blank required fields', async () => {
+  const validPassword = randomBytes(24).toString('base64url');
+  const incompleteRequests = [
+    { email: 'missing-name@example.test', password: validPassword, role: 'Admin' },
+    { name: 'Missing Email', password: validPassword, role: 'Admin' },
+    { name: 'Missing Password', email: 'missing-password@example.test', role: 'Admin' },
+    { name: 'Missing Role', email: 'missing-role@example.test', password: validPassword },
+    { name: '   ', email: 'blank-name@example.test', password: validPassword, role: 'Admin' },
+  ];
+
+  for (const requestBody of incompleteRequests) {
+    const response = await postUser(requestBody, `Bearer ${makeToken(adminUser)}`);
+    assert.equal(response.status, 400);
+  }
+});
+
+test('Admin creation rejects an invalid role', async () => {
+  const response = await postUser({
+    name: 'Invalid Role User',
+    email: `invalid-role-${testToken}@example.test`,
+    password: randomBytes(24).toString('base64url'),
+    role: 'Super Admin',
+  }, `Bearer ${makeToken(adminUser)}`);
+
+  assert.equal(response.status, 400);
+  assert.deepEqual(await response.json(), { message: 'Please provide a valid role.' });
+});
+
+test('Admin creation requires authentication and Admin authorization', async () => {
+  const body = {
+    name: 'Authorization Test User',
+    email: `authorization-${testToken}@example.test`,
+    password: randomBytes(24).toString('base64url'),
+    role: 'Sales Manager',
+  };
+
+  const unauthenticatedResponse = await postUser(body);
+  const nonAdminResponse = await postUser(body, `Bearer ${makeToken(managerUser)}`);
+
+  assert.equal(unauthenticatedResponse.status, 401);
+  assert.equal(nonAdminResponse.status, 403);
 });

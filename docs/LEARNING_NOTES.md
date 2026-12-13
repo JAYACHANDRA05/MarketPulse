@@ -28,3 +28,4 @@
 - Database seeding is a one-time script that inserts initial development data into MongoDB; it is separate from server startup and public API routes.
 - A development seed script should verify its environment before connecting, use existing hashing utilities for passwords, and leave matching existing accounts unchanged.
 - Keep seed credentials in a private local `.env`; commit only placeholder variable names and example values so real development credentials are not exposed in source control.
+- Admin-only user creation should compose authentication and role authorization on the route, validate requested roles against the model enum, hash passwords with the shared utility, and build responses from safe fields.

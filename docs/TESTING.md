@@ -82,3 +82,10 @@
 - From `backend/`, run `npm run seed:admin`. The script is an explicit development-only action and is not run at server startup. It reports when the email already exists and leaves that account unchanged.
 - After creation, log in through `POST /api/auth/login` with the configured email and password, then use the returned bearer token for Admin-only API requests.
 - Never commit real seed credentials. `.env.example` contains placeholders only. The seed command itself is not run as part of tests.
+
+## Admin user creation API checks
+
+- Integration tests cover Admin creation, response field safety, stored password hashing, duplicate email, missing fields, invalid role, unauthenticated and non-Admin requests, and existing GET endpoints.
+- Tests use only the isolated `marketpulse_test` database and clean up the unique user created by the successful creation test.
+- `cd backend && TEST_MONGO_URI=mongodb://127.0.0.1:27017/marketpulse_test npm test` — all 42 backend tests passed.
+- `node --check` on the updated controller, route, and test, JSON parsing of `backend/package.json`, and `git diff --check` — passed.

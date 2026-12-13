@@ -67,3 +67,10 @@
 - The script normalizes the name and email, checks for an existing email without changing existing accounts, hashes new passwords with the existing password utility, and closes MongoDB in a `finally` block.
 - Added placeholder-only `ADMIN_NAME`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD` entries to `.env.example`, plus the `npm run seed:admin` convenience command.
 - Added unit tests with injected model and connection functions; they do not access MongoDB or the local `marketpulse` database.
+
+## Admin user creation API
+
+- Added `POST /api/users` after the existing authentication and Admin authorization middleware.
+- Validates required fields, email format, password length, and role against the User model enum; normalizes name and email using the existing registration conventions.
+- Checks for duplicate emails, hashes passwords with the existing utility, creates active accounts, and returns only safe user fields.
+- Added integration tests for successful creation, password hashing and response safety, validation, duplicates, authorization, and continued GET behavior.

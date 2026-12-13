@@ -125,3 +125,39 @@ Requires `Authorization: Bearer <JWT>` for an active Admin user. The response co
 `GET /api/users/:id`
 
 Requires the same Admin bearer authorization as `GET /api/users`. A successful response (`200 OK`) has a `user` object containing only `id`, `name`, `email`, `role`, `isActive`, `createdAt`, and `updatedAt`. An invalid MongoDB ObjectId returns `400 Bad Request`; a valid ID with no matching user returns `404 Not Found`. Missing or invalid authentication returns `401 Unauthorized`, and an authenticated non-Admin receives `403 Forbidden`. Unexpected retrieval errors return a generic `500 Internal Server Error` response.
+
+## Create a user (Admin only)
+
+`POST /api/users`
+
+Requires `Authorization: Bearer <JWT>` for an active Admin user. Provide all four fields in the JSON body:
+
+```json
+{
+  "name": "Taylor",
+  "email": "taylor@example.com",
+  "password": "<password of at least 8 characters>",
+  "role": "Sales Manager"
+}
+```
+
+The email is trimmed and converted to lowercase. The role must match one of the User model's roles. The server hashes the password and creates the account as active.
+
+Successful response (`201 Created`):
+
+```json
+{
+  "message": "User created successfully.",
+  "user": {
+    "id": "<user id>",
+    "name": "Taylor",
+    "email": "taylor@example.com",
+    "role": "Sales Manager",
+    "isActive": true,
+    "createdAt": "<timestamp>",
+    "updatedAt": "<timestamp>"
+  }
+}
+```
+
+The response never includes the plaintext password or password hash. Missing or invalid fields return `400 Bad Request`; an existing email returns `409 Conflict`. Missing or invalid authentication returns `401 Unauthorized`, and a non-Admin user receives `403 Forbidden`. Unexpected creation errors return a generic `500 Internal Server Error` response.
