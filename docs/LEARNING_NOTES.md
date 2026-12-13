@@ -12,3 +12,19 @@
 - A public registration controller should accept only fields the user is allowed to set, validate and normalize them, then call the shared password hashing utility before saving through the model.
 - Safe API responses should be built from an explicit list of public fields. This prevents password hashes and other internal data from being included accidentally.
 - A database unique index is the final protection against duplicate emails when two registration requests arrive at nearly the same time; the API should handle duplicate-key errors as conflicts.
+- A JWT is signed, not encrypted: its claims can be read by anyone holding the token, so it should contain only needed values such as a user ID and role, never a password or secret.
+- The JWT signing secret belongs in an environment variable and must be a long, unique random value. An expiration limits how long a token remains valid; this API uses a configurable duration that defaults to one day.
+- Login must explicitly select a password field marked `select: false`, compare the submitted password with its bcrypt hash, and use the same generic response for an unknown email and a wrong password.
+- Bearer authentication reads a token from the `Authorization` header and verifies its signature and expiration before trusting its claims.
+- A valid token alone is not enough: loading the user from MongoDB lets the API reject deleted or inactive accounts and use the account's current role.
+- Attach only the user fields a route needs to the request. Selecting safe fields from MongoDB and explicitly constructing `req.user` keeps password hashes out of downstream handlers.
+- Authentication middleware should be added to individual protected routes when needed; applying it globally would also block public routes such as registration.
+- Role authorization is a separate middleware step after authentication: authentication establishes `req.user`, then `authorizeRoles(...allowedRoles)` decides whether the current role may continue.
+- Return HTTP 401 when the authenticated user is missing and HTTP 403 when a signed-in user lacks permission. Validate configured roles against the model's role enum so spelling mistakes fail clearly during route setup.
+- RBAC allow lists belong on specific routes with a defined access policy; adding a reusable middleware does not mean applying it globally.
+- Read endpoints should select only the fields they need and build JSON from an explicit safe-field allowlist, even when sensitive schema fields default to unselected.
+- Validate an incoming MongoDB ObjectId before calling `findById`; this distinguishes malformed IDs (HTTP 400) from valid IDs with no matching record (HTTP 404).
+- For an Admin-only endpoint, compose the existing authentication middleware first and role authorization second, keeping public routes unaffected.
+- Database seeding is a one-time script that inserts initial development data into MongoDB; it is separate from server startup and public API routes.
+- A development seed script should verify its environment before connecting, use existing hashing utilities for passwords, and leave matching existing accounts unchanged.
+- Keep seed credentials in a private local `.env`; commit only placeholder variable names and example values so real development credentials are not exposed in source control.

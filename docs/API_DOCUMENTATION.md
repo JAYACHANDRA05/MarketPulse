@@ -45,4 +45,83 @@ Successful response (`201 Created`):
 }
 ```
 
-The response does not include the password or its hash. Invalid input returns `400 Bad Request`, an already registered email returns `409 Conflict`, and unexpected server or database errors return a generic `500 Internal Server Error` message. Login, tokens, and authentication middleware are not part of this API yet.
+The response does not include the password or its hash. Invalid input returns `400 Bad Request`, an already registered email returns `409 Conflict`, and unexpected server or database errors return a generic `500 Internal Server Error` message.
+
+## Log in
+
+`POST /api/auth/login`
+
+Checks an account's email and password. Email is trimmed and normalized to lowercase. Password comparison uses the stored bcrypt hash.
+
+Request body:
+
+```json
+{
+  "email": "jay@example.com",
+  "password": "<your password>"
+}
+```
+
+Successful response (`200 OK`):
+
+```json
+{
+  "message": "Login successful.",
+  "token": "<signed JWT>",
+  "user": {
+    "id": "<user id>",
+    "name": "Jay",
+    "email": "jay@example.com",
+    "role": "Sales Representative",
+    "isActive": true,
+    "createdAt": "<timestamp>"
+  }
+}
+```
+
+The token contains the user's `id` and `role` claims and expires after one day by default. Configure `JWT_SECRET` and optionally `JWT_EXPIRES_IN` in the repository-root `.env`. Add these settings to an existing `.env` rather than replacing that file. The secret must be a unique random value of at least 32 characters; the placeholder in `.env.example` is not a usable secret.
+
+Invalid or missing input returns `400 Bad Request`. Unknown email and incorrect password both return `401 Unauthorized` with the same generic message. A valid login for an inactive account returns `403 Forbidden`. Missing or insecure JWT configuration and other unexpected errors return a generic `500 Internal Server Error` response.
+
+## Get the current user
+
+`GET /api/auth/me`
+
+Requires an access token in the `Authorization` header:
+
+```text
+Authorization: Bearer <JWT>
+```
+
+Successful response (`200 OK`):
+
+```json
+{
+  "user": {
+    "id": "<user id>",
+    "name": "Jay",
+    "email": "jay@example.com",
+    "role": "Sales Representative"
+  }
+}
+```
+
+The endpoint returns only the authenticated active user's safe fields. It never returns a password or password hash. A missing, invalid, expired, or otherwise unauthorized token returns `401 Unauthorized`. JWT configuration or user lookup failures return a generic `500 Internal Server Error` response. Authentication is applied to this endpoint only; registration, login, health, and unrelated routes remain independently accessible.
+
+## Role authorization for routes
+
+`authorizeRoles(...allowedRoles)` is reusable route middleware for endpoints that need a role restriction. It should run after `authMiddleware`, which sets the current user's role on `req.user`. For example, an Admin-only handler can be mounted with the order `authMiddleware`, `authorizeRoles('Admin')`, then the route handler. The allowed roles are validated against the User model's role enum when the middleware is configured. An unrecognized role (or an empty allow list) throws a clear configuration error; it does not create an open route.
+
+If `req.user` is missing, the middleware returns `401 Unauthorized`. An authenticated user whose role is not allowed receives `403 Forbidden` with a generic message. A permitted role continues to the next handler. This middleware is not applied globally; add it only to routes with an explicit role policy.
+
+## List users
+
+`GET /api/users`
+
+Requires `Authorization: Bearer <JWT>` for an active Admin user. The response contains a `users` array. Each user includes only `id`, `name`, `email`, `role`, `isActive`, `createdAt`, and `updatedAt`; password fields are never returned. An empty collection returns `200 OK` with `{ "users": [] }`. Missing or invalid authentication returns `401 Unauthorized`, and a non-Admin user receives `403 Forbidden`. Unexpected retrieval errors return a generic `500 Internal Server Error` response.
+
+## Get a user by ID
+
+`GET /api/users/:id`
+
+Requires the same Admin bearer authorization as `GET /api/users`. A successful response (`200 OK`) has a `user` object containing only `id`, `name`, `email`, `role`, `isActive`, `createdAt`, and `updatedAt`. An invalid MongoDB ObjectId returns `400 Bad Request`; a valid ID with no matching user returns `404 Not Found`. Missing or invalid authentication returns `401 Unauthorized`, and an authenticated non-Admin receives `403 Forbidden`. Unexpected retrieval errors return a generic `500 Internal Server Error` response.
