@@ -74,3 +74,10 @@
 - Validates required fields, email format, password length, and role against the User model enum; normalizes name and email using the existing registration conventions.
 - Checks for duplicate emails, hashes passwords with the existing utility, creates active accounts, and returns only safe user fields.
 - Added integration tests for successful creation, password hashing and response safety, validation, duplicates, authorization, and continued GET behavior.
+
+## Company creation and listing APIs
+
+- Added the Company Mongoose model with the approved fields, enums, numeric bounds, timestamps, and indexes; company names are not unique.
+- Added `POST /api/companies` for Admin, Sales Manager, and Sales Representative, validating input and active assignee references while setting `intentScore` to zero.
+- Added `GET /api/companies` for all authenticated roles and mounted the routes at `/api/companies`.
+- Added isolated-database tests for schema-backed creation, defaults, validation, assignees, role access, listing, and empty results.

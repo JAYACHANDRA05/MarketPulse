@@ -89,3 +89,10 @@
 - Tests use only the isolated `marketpulse_test` database and clean up the unique user created by the successful creation test.
 - `cd backend && TEST_MONGO_URI=mongodb://127.0.0.1:27017/marketpulse_test npm test` — all 42 backend tests passed.
 - `node --check` on the updated controller, route, and test, JSON parsing of `backend/package.json`, and `git diff --check` — passed.
+
+## Company creation and listing API checks
+
+- Integration tests use unique temporary users and companies in the isolated `marketpulse_test` database and remove only those fixtures during cleanup.
+- Coverage includes allowed creator roles, default intent score despite client input, required fields, enum and numeric validation, assigned-user references, role restrictions, all-role listing, empty results, and authentication.
+- `cd backend && TEST_MONGO_URI=mongodb://127.0.0.1:27017/marketpulse_test npm test` — all 52 backend tests passed.
+- `node --check` on the Company model, controller, route, app mount, and test, and `git diff --check` — passed.

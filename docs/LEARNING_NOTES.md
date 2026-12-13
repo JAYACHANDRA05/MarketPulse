@@ -29,3 +29,6 @@
 - A development seed script should verify its environment before connecting, use existing hashing utilities for passwords, and leave matching existing accounts unchanged.
 - Keep seed credentials in a private local `.env`; commit only placeholder variable names and example values so real development credentials are not exposed in source control.
 - Admin-only user creation should compose authentication and role authorization on the route, validate requested roles against the model enum, hash passwords with the shared utility, and build responses from safe fields.
+- A Mongoose reference stores another document's ObjectId; before accepting an optional assignment, the API should verify the referenced user exists and is active.
+- Role-specific company routes can reuse the same authentication middleware with separate role allow lists for creation and listing.
+- Mongoose schema indexes support common lookups without requiring unique values; only fields explicitly marked unique should reject duplicates.

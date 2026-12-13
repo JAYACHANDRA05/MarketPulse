@@ -161,3 +161,33 @@ Successful response (`201 Created`):
 ```
 
 The response never includes the plaintext password or password hash. Missing or invalid fields return `400 Bad Request`; an existing email returns `409 Conflict`. Missing or invalid authentication returns `401 Unauthorized`, and a non-Admin user receives `403 Forbidden`. Unexpected creation errors return a generic `500 Internal Server Error` response.
+
+## Create a company
+
+`POST /api/companies`
+
+Requires a bearer token for an Admin, Sales Manager, or Sales Representative. Required JSON fields are `name`, `industry`, `location.city`, `location.country`, `companySize`, and `status`. Optional fields are `website`, `employeeCount`, `annualRevenue`, and `assignedTo` (a User ObjectId).
+
+```json
+{
+  "name": "Northwind Analytics",
+  "website": "https://northwind.example",
+  "industry": "Technology",
+  "location": { "city": "Toronto", "country": "Canada" },
+  "employeeCount": 125,
+  "annualRevenue": 2500000,
+  "companySize": "Medium",
+  "status": "Prospect",
+  "assignedTo": "<active user id>"
+}
+```
+
+`companySize` must be `Small`, `Medium`, or `Large`; `status` must be `Prospect`, `Customer`, or `Inactive`. Optional numeric fields cannot be negative. When supplied, `assignedTo` must identify an existing active user. The client cannot set `intentScore`; new companies always start at `0`.
+
+Successful creation returns `201 Created` with a `company` object containing the safe company fields and timestamps. Missing or invalid fields and invalid/inactive references return `400 Bad Request`; a nonexistent assigned user returns `404 Not Found`. Missing or invalid authentication returns `401 Unauthorized`. Marketing Managers and other authenticated roles not allowed to create receive `403 Forbidden`.
+
+## List companies
+
+`GET /api/companies`
+
+Requires a bearer token for an Admin, Sales Manager, Sales Representative, or Marketing Manager. Returns `200 OK` with a `companies` array using the same safe company fields as creation. An empty collection returns `{ "companies": [] }`. Missing or invalid authentication returns `401 Unauthorized`; unexpected database errors return a generic `500 Internal Server Error` response.
