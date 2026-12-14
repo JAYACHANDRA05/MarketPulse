@@ -38,6 +38,7 @@ const roleFixtures = ['Admin', 'Sales Manager', 'Sales Representative', 'Marketi
   }));
 let activeAssignedUser;
 let inactiveAssignedUser;
+let companyDetailFixture;
 let originalUserFindById;
 let server;
 let baseUrl;
@@ -77,6 +78,26 @@ async function getCompanies(authorization) {
   return fetch(`${baseUrl}/api/companies`, { headers });
 }
 
+async function getCompany(id, authorization) {
+  const headers = {};
+  if (authorization !== undefined) {
+    headers.Authorization = authorization;
+  }
+  return fetch(`${baseUrl}/api/companies/${id}`, { headers });
+}
+
+async function putCompany(id, body, role = 'Admin') {
+  const user = roleFixtures.find((fixture) => fixture.role === role);
+  return fetch(`${baseUrl}/api/companies/${id}`, {
+    method: 'PUT',
+    headers: {
+      Authorization: `Bearer ${makeToken(user)}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(body),
+  });
+}
+
 before(async () => {
   await connectDB();
   await User.init();
@@ -98,6 +119,21 @@ before(async () => {
       role: 'Sales Representative',
     },
   ]);
+
+  const companyName = `Company Detail Fixture ${testToken}`;
+  testCompanyNames.push(companyName);
+  companyDetailFixture = await Company.create({
+    name: companyName,
+    website: 'https://detail.example.test',
+    industry: 'Technology',
+    location: { city: 'Vancouver', country: 'Canada' },
+    employeeCount: 80,
+    annualRevenue: 1800000,
+    companySize: 'Medium',
+    status: 'Customer',
+    intentScore: 27,
+    assignedTo: activeAssignedUser._id,
+  });
 
   originalUserFindById = User.findById;
   User.findById = function findByIdWithRoleFixtures(id) {
@@ -299,4 +335,202 @@ test('company creation requires authentication and disallows Marketing Managers'
   assert.equal(unauthenticatedCreateResponse.status, 401);
   assert.equal(unauthenticatedListResponse.status, 401);
   assert.equal(marketingManagerResponse.status, 403);
+});
+
+test('all authenticated roles can retrieve company details with the list response shape', async () => {
+  for (const user of roleFixtures) {
+    const response = await getCompany(
+      companyDetailFixture._id.toString(),
+      `Bearer ${makeToken(user)}`,
+    );
+    const body = await response.json();
+
+    assert.equal(response.status, 200, `${user.role} can retrieve company details`);
+    assert.deepEqual(Object.keys(body.company).sort(), [
+      'annualRevenue', 'assignedTo', 'companySize', 'createdAt', 'employeeCount',
+      'id', 'industry', 'intentScore', 'location', 'name', 'status', 'updatedAt', 'website',
+    ]);
+    assert.equal(body.company.id, companyDetailFixture._id.toString());
+    assert.deepEqual(body.company.location, { city: 'Vancouver', country: 'Canada' });
+    assert.equal(body.company.assignedTo, activeAssignedUser._id.toString());
+  }
+});
+
+test('company detail returns HTTP 400 for an invalid ObjectId', async () => {
+  const admin = roleFixtures.find((user) => user.role === 'Admin');
+  const response = await getCompany('not-an-object-id', `Bearer ${makeToken(admin)}`);
+
+  assert.equal(response.status, 400);
+  assert.deepEqual(await response.json(), { message: 'A valid company ID is required.' });
+});
+
+test('company detail returns HTTP 404 for a valid ID with no matching company', async () => {
+  const admin = roleFixtures.find((user) => user.role === 'Admin');
+  const missingId = new mongoose.Types.ObjectId().toString();
+  const response = await getCompany(missingId, `Bearer ${makeToken(admin)}`);
+
+  assert.equal(response.status, 404);
+  assert.deepEqual(await response.json(), { message: 'Company not found.' });
+});
+
+test('company detail requires authentication', async () => {
+  const response = await getCompany(companyDetailFixture._id.toString());
+  assert.equal(response.status, 401);
+});
+
+test('a single-field update preserves fields that were not supplied', async () => {
+  const originalIndustry = companyDetailFixture.industry;
+  const originalLocation = {
+    city: companyDetailFixture.location.city,
+    country: companyDetailFixture.location.country,
+  };
+  const originalIntentScore = companyDetailFixture.intentScore;
+  const response = await putCompany(companyDetailFixture._id.toString(), { name: 'Updated Company Name' });
+  const body = await response.json();
+
+  assert.equal(response.status, 200);
+  assert.equal(body.company.name, 'Updated Company Name');
+  assert.equal(body.company.industry, originalIndustry);
+  assert.deepEqual(body.company.location, originalLocation);
+  assert.equal(body.company.intentScore, originalIntentScore);
+});
+
+test('each supported company field can be updated individually', async () => {
+  const updates = [
+    [{ website: 'https://updated.example.test' }, (company) => assert.equal(company.website, 'https://updated.example.test')],
+    [{ industry: 'Healthcare' }, (company) => assert.equal(company.industry, 'Healthcare')],
+    [{ location: { city: 'Ottawa' } }, (company) => {
+      assert.deepEqual(company.location, { city: 'Ottawa', country: 'Canada' });
+    }],
+    [{ location: { country: 'United States' } }, (company) => {
+      assert.deepEqual(company.location, { city: 'Ottawa', country: 'United States' });
+    }],
+    [{ employeeCount: 95 }, (company) => assert.equal(company.employeeCount, 95)],
+    [{ annualRevenue: 3000000 }, (company) => assert.equal(company.annualRevenue, 3000000)],
+    [{ companySize: 'Large' }, (company) => assert.equal(company.companySize, 'Large')],
+    [{ status: 'Inactive' }, (company) => assert.equal(company.status, 'Inactive')],
+    [{ assignedTo: activeAssignedUser._id.toString() }, (company) => {
+      assert.equal(company.assignedTo, activeAssignedUser._id.toString());
+    }],
+  ];
+
+  for (const [fields, assertUpdated] of updates) {
+    const response = await putCompany(companyDetailFixture._id.toString(), fields);
+    const body = await response.json();
+    assert.equal(response.status, 200);
+    assertUpdated(body.company);
+  }
+});
+
+test('multiple company fields can be updated in one request', async () => {
+  const response = await putCompany(companyDetailFixture._id.toString(), {
+    name: 'Multi-field Update Company',
+    industry: 'Finance',
+    location: { city: 'Calgary', country: 'Canada' },
+    companySize: 'Small',
+    status: 'Prospect',
+  });
+  const body = await response.json();
+
+  assert.equal(response.status, 200);
+  assert.equal(body.company.name, 'Multi-field Update Company');
+  assert.equal(body.company.industry, 'Finance');
+  assert.deepEqual(body.company.location, { city: 'Calgary', country: 'Canada' });
+  assert.equal(body.company.companySize, 'Small');
+  assert.equal(body.company.status, 'Prospect');
+});
+
+test('company update returns HTTP 400 for an invalid ObjectId', async () => {
+  const response = await putCompany('not-an-object-id', { name: 'Never Saved' });
+  assert.equal(response.status, 400);
+  assert.deepEqual(await response.json(), { message: 'A valid company ID is required.' });
+});
+
+test('company update returns HTTP 404 when the company does not exist', async () => {
+  const missingId = new mongoose.Types.ObjectId().toString();
+  const response = await putCompany(missingId, { name: 'Never Saved' });
+  assert.equal(response.status, 404);
+  assert.deepEqual(await response.json(), { message: 'Company not found.' });
+});
+
+test('company update requires authentication and denies Marketing Managers', async () => {
+  const companyUrl = `${baseUrl}/api/companies/${companyDetailFixture._id.toString()}`;
+  const unauthenticatedResponse = await fetch(companyUrl, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: 'Never Saved' }),
+  });
+  const marketingManagerResponse = await putCompany(
+    companyDetailFixture._id.toString(),
+    { name: 'Never Saved' },
+    'Marketing Manager',
+  );
+
+  assert.equal(unauthenticatedResponse.status, 401);
+  assert.equal(marketingManagerResponse.status, 403);
+});
+
+test('Admin, Sales Manager, and Sales Representative can update companies', async () => {
+  for (const role of ['Admin', 'Sales Manager', 'Sales Representative']) {
+    const response = await putCompany(
+      companyDetailFixture._id.toString(),
+      { name: `Updated by ${role}` },
+      role,
+    );
+    assert.equal(response.status, 200, `${role} can update a company`);
+  }
+});
+
+test('company update rejects invalid enum values', async () => {
+  for (const fields of [{ companySize: 'Huge' }, { status: 'Lead' }]) {
+    const response = await putCompany(companyDetailFixture._id.toString(), fields);
+    assert.equal(response.status, 400);
+  }
+});
+
+test('company update rejects negative and non-numeric values', async () => {
+  for (const fields of [
+    { employeeCount: -2 },
+    { employeeCount: '100' },
+    { annualRevenue: -5 },
+    { annualRevenue: '5000' },
+  ]) {
+    const response = await putCompany(companyDetailFixture._id.toString(), fields);
+    assert.equal(response.status, 400);
+  }
+});
+
+test('company update validates assigned users as active existing ObjectIds', async () => {
+  const invalidIdResponse = await putCompany(
+    companyDetailFixture._id.toString(),
+    { assignedTo: 'not-an-object-id' },
+  );
+  const missingUserResponse = await putCompany(
+    companyDetailFixture._id.toString(),
+    { assignedTo: new mongoose.Types.ObjectId().toString() },
+  );
+  const inactiveUserResponse = await putCompany(
+    companyDetailFixture._id.toString(),
+    { assignedTo: inactiveAssignedUser._id.toString() },
+  );
+
+  assert.equal(invalidIdResponse.status, 400);
+  assert.equal(missingUserResponse.status, 404);
+  assert.equal(inactiveUserResponse.status, 400);
+});
+
+test('company update ignores intentScore and rejects unexpected fields', async () => {
+  const originalIntentScore = companyDetailFixture.intentScore;
+  const protectedFieldResponse = await putCompany(companyDetailFixture._id.toString(), {
+    name: 'Intent Score Protected',
+    intentScore: 99,
+  });
+  const body = await protectedFieldResponse.json();
+  assert.equal(protectedFieldResponse.status, 200);
+  assert.equal(body.company.intentScore, originalIntentScore);
+
+  const unexpectedFieldResponse = await putCompany(companyDetailFixture._id.toString(), {
+    password: 'not-a-company-field',
+  });
+  assert.equal(unexpectedFieldResponse.status, 400);
 });
